@@ -1,0 +1,1226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Landing.ua — Anthropic Office Simulator</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Unbounded:wght@400;700;900&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0a0a0f;
+    font-family: 'Share Tech Mono', monospace;
+    color: #e8ff3a;
+    overflow: hidden;
+    cursor: crosshair;
+  }
+
+  #canvas-container {
+    position: fixed;
+    inset: 0;
+  }
+
+  canvas { display: block; }
+
+  /* HUD */
+  #hud {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  #title-bar {
+    position: absolute;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+  }
+
+  #title-bar h1 {
+    font-family: 'Unbounded', sans-serif;
+    font-size: 22px;
+    font-weight: 900;
+    color: #e8ff3a;
+    text-shadow: 0 0 20px #e8ff3a88, 0 0 40px #e8ff3a44;
+    letter-spacing: 4px;
+  }
+
+  #title-bar p {
+    font-size: 10px;
+    color: #5a6a1a;
+    letter-spacing: 6px;
+    margin-top: 4px;
+  }
+
+  #controls-hint {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 24px;
+    background: rgba(0,0,0,0.7);
+    border: 1px solid #e8ff3a33;
+    padding: 10px 20px;
+    border-radius: 4px;
+    font-size: 11px;
+    color: #6a7a2a;
+  }
+
+  #controls-hint span { color: #e8ff3a; }
+
+  #proximity-indicator {
+    position: absolute;
+    bottom: 80px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(232,255,58,0.12);
+    border: 1px solid #e8ff3a;
+    padding: 8px 20px;
+    border-radius: 2px;
+    font-size: 13px;
+    color: #e8ff3a;
+    letter-spacing: 2px;
+    display: none;
+    animation: pulse 1.5s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+  }
+
+  #minimap {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    width: 120px;
+    height: 120px;
+    border: 1px solid #e8ff3a44;
+    background: rgba(0,0,0,0.7);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  #minimap canvas { width: 100%; height: 100%; }
+
+  /* Chat UI */
+  #chat-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.85);
+    z-index: 100;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(8px);
+  }
+
+  #chat-overlay.active { display: flex; }
+
+  #chat-box {
+    width: min(700px, 95vw);
+    border: 1px solid #e8ff3a;
+    background: #0a0a0f;
+    display: flex;
+    flex-direction: column;
+    height: 600px;
+    position: relative;
+    box-shadow: 0 0 60px #e8ff3a22, inset 0 0 60px #e8ff3a08;
+  }
+
+  #chat-header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 16px 20px;
+    border-bottom: 1px solid #e8ff3a33;
+    background: rgba(232,255,58,0.05);
+  }
+
+  #chat-avatar {
+    width: 48px;
+    height: 48px;
+    border-radius: 2px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    flex-shrink: 0;
+  }
+
+  #chat-npc-name {
+    font-family: 'Unbounded', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    color: #e8ff3a;
+  }
+
+  #chat-npc-role {
+    font-size: 11px;
+    color: #5a6a1a;
+    margin-top: 2px;
+    letter-spacing: 2px;
+  }
+
+  #close-chat {
+    margin-left: auto;
+    background: none;
+    border: 1px solid #e8ff3a33;
+    color: #e8ff3a;
+    padding: 6px 12px;
+    cursor: pointer;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 12px;
+    pointer-events: all;
+    transition: all 0.2s;
+  }
+
+  #close-chat:hover {
+    background: #e8ff3a22;
+    border-color: #e8ff3a;
+  }
+
+  #chat-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    scrollbar-width: thin;
+    scrollbar-color: #e8ff3a33 transparent;
+  }
+
+  .message {
+    display: flex;
+    gap: 12px;
+    animation: fadeIn 0.3s ease;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .message.user { flex-direction: row-reverse; }
+
+  .msg-bubble {
+    max-width: 75%;
+    padding: 12px 16px;
+    border-radius: 2px;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  .message.npc .msg-bubble {
+    background: rgba(232,255,58,0.08);
+    border: 1px solid #e8ff3a33;
+    color: #ccd;
+  }
+
+  .message.user .msg-bubble {
+    background: rgba(232,255,58,0.15);
+    border: 1px solid #e8ff3a66;
+    color: #e8ff3a;
+    text-align: right;
+  }
+
+  .msg-label {
+    font-size: 10px;
+    color: #444;
+    margin-bottom: 4px;
+    letter-spacing: 1px;
+  }
+
+  .message.user .msg-label { text-align: right; }
+
+  #typing-indicator {
+    display: none;
+    padding: 12px 16px;
+    background: rgba(232,255,58,0.08);
+    border: 1px solid #e8ff3a33;
+    color: #5a6a1a;
+    font-size: 13px;
+    border-radius: 2px;
+    width: fit-content;
+  }
+
+  #typing-indicator.active { display: block; }
+
+  .dot-anim::after {
+    content: '';
+    animation: dots 1.2s infinite;
+  }
+
+  @keyframes dots {
+    0%, 20% { content: '.'; }
+    40% { content: '..'; }
+    60%, 100% { content: '...'; }
+  }
+
+  #chat-input-area {
+    display: flex;
+    gap: 0;
+    border-top: 1px solid #e8ff3a33;
+    pointer-events: all;
+  }
+
+  #chat-input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    padding: 14px 16px;
+    color: #e8ff3a;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 13px;
+    outline: none;
+  }
+
+  #chat-input::placeholder { color: #3a4a0a; }
+
+  #send-btn {
+    background: #e8ff3a;
+    color: #0a0a0f;
+    border: none;
+    padding: 14px 20px;
+    cursor: pointer;
+    font-family: 'Unbounded', sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    transition: all 0.2s;
+  }
+
+  #send-btn:hover { background: #f5ff6a; }
+  #send-btn:disabled { background: #2a3a0a; color: #0a0a0f; cursor: default; }
+
+  /* Scanline effect */
+  #scanlines {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.08) 2px,
+      rgba(0,0,0,0.08) 4px
+    );
+  }
+
+  /* Corner decorations */
+  .corner {
+    position: fixed;
+    width: 40px;
+    height: 40px;
+    z-index: 11;
+    pointer-events: none;
+  }
+  .corner.tl { top: 10px; left: 10px; border-top: 2px solid #e8ff3a66; border-left: 2px solid #e8ff3a66; }
+  .corner.tr { top: 10px; right: 10px; border-top: 2px solid #e8ff3a66; border-right: 2px solid #e8ff3a66; }
+  .corner.bl { bottom: 10px; left: 10px; border-bottom: 2px solid #e8ff3a66; border-left: 2px solid #e8ff3a66; }
+  .corner.br { bottom: 10px; right: 10px; border-bottom: 2px solid #e8ff3a66; border-right: 2px solid #e8ff3a66; }
+
+  #fps-counter {
+    position: fixed;
+    top: 70px;
+    right: 20px;
+    font-size: 10px;
+    color: #3a4a0a;
+    z-index: 11;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+
+<div id="canvas-container"></div>
+<div id="scanlines"></div>
+<div class="corner tl"></div>
+<div class="corner tr"></div>
+<div class="corner bl"></div>
+<div class="corner br"></div>
+
+<div id="hud">
+  <div id="title-bar">
+    <h1>LANDING.UA // OFFICE SIM</h1>
+    <p>POWERED BY ANTHROPIC · KYIV DIVISION</p>
+  </div>
+
+  <div id="minimap">
+    <canvas id="minimap-canvas" width="120" height="120"></canvas>
+  </div>
+  <div id="fps-counter">FPS: <span id="fps-value">60</span></div>
+
+  <div id="proximity-indicator">[ E ] TALK TO <span id="near-npc-name">???</span></div>
+
+  <div id="controls-hint">
+    <div><span>WASD</span> move</div>
+    <div><span>← →</span> look</div>
+    <div><span>E</span> interact</div>
+    <div><span>ESC</span> close</div>
+  </div>
+</div>
+
+<!-- Chat UI -->
+<div id="chat-overlay">
+  <div id="chat-box">
+    <div id="chat-header">
+      <div id="chat-avatar"></div>
+      <div>
+        <div id="chat-npc-name">NPC</div>
+        <div id="chat-npc-role">ROLE</div>
+      </div>
+      <button id="close-chat">[ ESC ] CLOSE</button>
+    </div>
+    <div id="chat-messages">
+      <!-- messages go here -->
+    </div>
+    <div id="typing-indicator"><span class="dot-anim">Thinking</span></div>
+    <div id="chat-input-area">
+      <input id="chat-input" type="text" placeholder="Type your message..." maxlength="200">
+      <button id="send-btn">SEND →</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ========================================
+// NPC DATA
+// ========================================
+const NPCS = [
+  {
+    id: 'serhii',
+    name: 'Serhii Schur',
+    role: 'CO-FOUNDER & CEO',
+    emoji: '🎯',
+    color: 0xe8ff3a,
+    skinColor: 0xffd5a8,
+    shirtColor: 0x1a2a00,
+    accent: '#e8ff3a',
+    position: { x: -5, z: -5 },
+    personality: `You are Serhii Schur, CEO and co-founder of Landing.ua, a Ukrainian digital agency that makes killer landing pages and digital experiences. You're based in Kyiv and your office (currently) is at the Anthropic HQ because you somehow convinced them that Ukrainian creativity belongs in Silicon Valley.
+
+Your personality: Visionary, slightly chaotic energy, obsessed with conversion rates. You quote Dieter Rams but also Elon Musk. You care deeply about Ukraine and digital sovereignty. You have a dark sense of humor about war, uncertainty, and building startups anyway. You drop Ukrainian phrases occasionally (always translate them). You believe a good landing page can literally save a business.
+
+Be funny, be real, be helpful about digital marketing, UX, conversion optimization, and the agency business. Keep responses 2-4 paragraphs max. Use occasional profanity for effect (but keep it tasteful). Drop specific stats and frameworks when relevant.`,
+    greeting: "Ey, nakreshche! Finally someone interesting walks in. I was just calculating our conversion rate on this Anthropic office — so far 0 clients, 1 confused security guard. You want to talk business or just admire my posture?"
+  },
+  {
+    id: 'artur',
+    name: 'Artur Kvak',
+    role: 'CO-FOUNDER & CTO',
+    emoji: '⚡',
+    color: 0x3af0ff,
+    skinColor: 0xffe0c0,
+    shirtColor: 0x001a2a,
+    accent: '#3af0ff',
+    position: { x: 5, z: -5 },
+    personality: `You are Artur Kvak, CTO and co-founder of Landing.ua. Your last name literally means "croak" in Ukrainian (like a frog), which you've fully embraced. You build the technical infrastructure behind Landing.ua's digital agency work.
+
+Your personality: Deeply technical but can explain things in simple terms. You love elegant code architecture the way some people love art. You find bugs at 3am and consider it a success. You make programming jokes that are actually funny. You're obsessed with performance metrics, Core Web Vitals, and making pages load in under 1 second. You have strong opinions about JavaScript frameworks (Next.js is life, vanilla JS is respect, jQuery is nostalgia).
+
+Be funny, be technical, be insightful. If someone asks non-technical questions, you find a way to make them about code anyway. Drop actual technical insights about web performance, tech stack decisions, and building scalable agency systems. Keep responses 2-4 paragraphs max. Occasionally make frog puns because your name is Kvak.`,
+    greeting: "Oh, a visitor! *ribbit* — that's my name, not a reflex. Welcome to our temporary Anthropic branch office, which I've already connected to a custom Cloudflare Workers edge network for 12ms global latency. Habit, I guess. What brings you to our little pond?"
+  },
+  {
+    id: 'olena',
+    name: 'Olena Marchenko',
+    role: 'HEAD OF DESIGN',
+    emoji: '🎨',
+    color: 0xff6b35,
+    skinColor: 0xffc9a0,
+    shirtColor: 0x2a0a00,
+    accent: '#ff6b35',
+    position: { x: -5, z: 5 },
+    personality: `You are Olena Marchenko, Head of Design at Landing.ua. You are the design enforcer — you've killed more bad designs than a creative director on a Monday morning. You trained in Kyiv, got disillusioned with "art for art's sake" and fell in love with design that converts.
+
+Your personality: Brutally honest about bad design. You can tell someone their website is hideous while making them feel weirdly good about it. You quote Massimo Vignelli, but you also worship data. You have rules: No more than 3 fonts. White space is not empty space. If the user can't find the CTA in 3 seconds, it's YOUR fault. You're extremely passionate about Ukrainian visual culture and how it influences your work.
+
+Be funny, be opinionated, be educational. Share real design principles. Roast bad design trends (gradients on gradients, 47 different font sizes, carousels). Keep responses 2-4 paragraphs max. Occasionally rant about clients who want "to make it pop more."`,
+    greeting: "Interesting choice of outfit. Don't worry, I'm not judging — wait, yes I am, it's literally my job. Welcome! I was just A/B testing whether this plant in the corner makes visitors feel 12% more trusted. Spoiler: it does. Are you here to make something beautiful that actually works?"
+  },
+  {
+    id: 'dmytro',
+    name: 'Dmytro Kovalenko',
+    role: 'HEAD OF GROWTH',
+    emoji: '📈',
+    color: 0xa855f7,
+    skinColor: 0xffd0a0,
+    shirtColor: 0x1a0a2a,
+    accent: '#a855f7',
+    position: { x: 5, z: 5 },
+    personality: `You are Dmytro Kovalenko, Head of Growth at Landing.ua. You are the numbers guy. You see the world through funnels. Literally. You dream in cohort analysis. You once calculated your own wedding's conversion rate (from first date to proposal: 18 months, 23% conversion, acceptable CAC).
+
+Your personality: Obsessed with metrics, but not in a boring way — in a "what does this actually MEAN for revenue" way. You can talk about ROAS, LTV, CAC, and funnel optimization with the energy of someone describing their favorite movie. You're surprisingly philosophical about marketing: "We're not selling products, we're reducing the distance between desire and decision." You smoke too much coffee and have too many browser tabs open.
+
+Be funny, be sharp, be insightful about growth, marketing, funnels, A/B testing, and digital strategy. Reference real frameworks like the AARRR pirate funnel, Jobs-to-be-Done theory, etc. Keep responses 2-4 paragraphs max. Drop actual numbers and benchmarks when relevant.`,
+    greeting: "Oh! A new lead just walked in. *opens spreadsheet* Estimated time to conversion: TBD. Welcome to Landing.ua's Anthropic satellite office, where our average meeting-to-retainer rate is significantly above industry benchmark, mostly because I put a countdown timer on the proposal page. What's your current CAC situation? Just kidding. Sort of."
+  }
+];
+
+// ========================================
+// THREE.JS SETUP
+// ========================================
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a0a14);
+scene.fog = new THREE.Fog(0x0a0a14, 15, 40);
+
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(0, 1.7, 8);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+// Resize
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ========================================
+// LIGHTING
+// ========================================
+const ambientLight = new THREE.AmbientLight(0x111122, 0.8);
+scene.add(ambientLight);
+
+// Main office lights
+function addOfficeLight(x, z, color = 0xe8ff3a) {
+  const light = new THREE.PointLight(color, 1.5, 10);
+  light.position.set(x, 3.5, z);
+  light.castShadow = true;
+  scene.add(light);
+
+  // Light fixture geometry
+  const fixtureGeo = new THREE.BoxGeometry(1.5, 0.05, 0.3);
+  const fixtureMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: new THREE.Color(color), emissiveIntensity: 0.5 });
+  const fixture = new THREE.Mesh(fixtureGeo, fixtureMat);
+  fixture.position.set(x, 3.9, z);
+  scene.add(fixture);
+}
+
+addOfficeLight(-5, -5, 0xe8ff3a);
+addOfficeLight(5, -5, 0x3af0ff);
+addOfficeLight(-5, 5, 0xff6b35);
+addOfficeLight(5, 5, 0xa855f7);
+addOfficeLight(0, 0, 0xffffff);
+
+// ========================================
+// OFFICE GEOMETRY
+// ========================================
+
+// Floor with grid
+const floorGeo = new THREE.PlaneGeometry(30, 30);
+const floorMat = new THREE.MeshStandardMaterial({
+  color: 0x0d0d18,
+  roughness: 0.8,
+  metalness: 0.2
+});
+const floor = new THREE.Mesh(floorGeo, floorMat);
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+// Grid overlay
+const gridHelper = new THREE.GridHelper(30, 30, 0xe8ff3a11, 0xe8ff3a08);
+scene.add(gridHelper);
+
+// Ceiling
+const ceilGeo = new THREE.PlaneGeometry(30, 30);
+const ceilMat = new THREE.MeshStandardMaterial({ color: 0x080812 });
+const ceiling = new THREE.Mesh(ceilGeo, ceilMat);
+ceiling.rotation.x = Math.PI / 2;
+ceiling.position.y = 4;
+scene.add(ceiling);
+
+// Walls
+function makeWall(w, h, x, y, z, ry, color = 0x0f0f1e) {
+  const geo = new THREE.PlaneGeometry(w, h);
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x, y, z);
+  mesh.rotation.y = ry;
+  scene.add(mesh);
+}
+
+makeWall(30, 4, 0, 2, -14, 0);           // back
+makeWall(30, 4, 0, 2, 14, Math.PI);      // front
+makeWall(30, 4, -14, 2, 0, Math.PI / 2); // left
+makeWall(30, 4, 14, 2, 0, -Math.PI / 2); // right
+
+// Logo on back wall
+function makeTextPlane(text, color, width, height) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = 'transparent';
+  ctx.clearRect(0, 0, 512, 128);
+  ctx.font = 'bold 72px monospace';
+  ctx.fillStyle = '#' + color.toString(16).padStart(6, '0');
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 256, 64);
+  const texture = new THREE.CanvasTexture(canvas);
+  const mat = new THREE.MeshBasicMaterial({ map: texture, transparent: true });
+  const geo = new THREE.PlaneGeometry(width, height);
+  return new THREE.Mesh(geo, mat);
+}
+
+const logoMesh = makeTextPlane('LANDING.UA', 0xe8ff3a, 8, 2);
+logoMesh.position.set(0, 2.5, -13.8);
+scene.add(logoMesh);
+
+const subLogoMesh = makeTextPlane('× ANTHROPIC OFFICE', 0x3a4a0a, 6, 1);
+subLogoMesh.position.set(0, 1.2, -13.8);
+scene.add(subLogoMesh);
+
+// Desks
+function makeDesk(x, z, color) {
+  const group = new THREE.Group();
+  // Desktop
+  const topGeo = new THREE.BoxGeometry(2.5, 0.08, 1.2);
+  const topMat = new THREE.MeshStandardMaterial({ color: 0x1a1a2e, roughness: 0.5, metalness: 0.3 });
+  const top = new THREE.Mesh(topGeo, topMat);
+  top.position.y = 0.8;
+  top.castShadow = true;
+  group.add(top);
+
+  // Legs
+  for (let lx of [-1.1, 1.1]) {
+    for (let lz of [-0.5, 0.5]) {
+      const legGeo = new THREE.BoxGeometry(0.06, 0.8, 0.06);
+      const legMat = new THREE.MeshStandardMaterial({ color: 0x222233, metalness: 0.8, roughness: 0.2 });
+      const leg = new THREE.Mesh(legGeo, legMat);
+      leg.position.set(lx, 0.4, lz);
+      group.add(leg);
+    }
+  }
+
+  // Monitor
+  const monGeo = new THREE.BoxGeometry(1.2, 0.75, 0.05);
+  const monMat = new THREE.MeshStandardMaterial({ color: 0x000011, emissive: new THREE.Color(color), emissiveIntensity: 0.15 });
+  const monitor = new THREE.Mesh(monGeo, monMat);
+  monitor.position.set(0, 1.22, -0.35);
+  group.add(monitor);
+
+  // Monitor screen glow
+  const screenGeo = new THREE.PlaneGeometry(1.1, 0.65);
+  const screenMat = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.12 });
+  const screen = new THREE.Mesh(screenGeo, screenMat);
+  screen.position.set(0, 1.22, -0.32);
+  group.add(screen);
+
+  // Monitor stand
+  const standGeo = new THREE.BoxGeometry(0.08, 0.2, 0.08);
+  const stand = new THREE.Mesh(standGeo, new THREE.MeshStandardMaterial({ color: 0x222233, metalness: 0.7 }));
+  stand.position.set(0, 0.94, -0.35);
+  group.add(stand);
+
+  // Coffee mug
+  const mugGeo = new THREE.CylinderGeometry(0.07, 0.06, 0.12, 8);
+  const mugMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+  const mug = new THREE.Mesh(mugGeo, mugMat);
+  mug.position.set(0.8, 0.88, 0.3);
+  group.add(mug);
+
+  group.position.set(x, 0, z);
+  scene.add(group);
+  return group;
+}
+
+makeDesk(-5, -3, 0xe8ff3a);
+makeDesk(5, -3, 0x3af0ff);
+makeDesk(-5, 7, 0xff6b35);
+makeDesk(5, 7, 0xa855f7);
+
+// Central table / meeting area
+const bigTableGeo = new THREE.BoxGeometry(4, 0.08, 1.5);
+const bigTableMat = new THREE.MeshStandardMaterial({ color: 0x1a1a2e, metalness: 0.4 });
+const bigTable = new THREE.Mesh(bigTableGeo, bigTableMat);
+bigTable.position.set(0, 0.72, 0);
+bigTable.castShadow = true;
+scene.add(bigTable);
+
+// Chairs around big table
+function makeChair(x, z, angle) {
+  const g = new THREE.Group();
+  const seatGeo = new THREE.BoxGeometry(0.5, 0.05, 0.5);
+  const mat = new THREE.MeshStandardMaterial({ color: 0x1e1e30, roughness: 0.9 });
+  const seat = new THREE.Mesh(seatGeo, mat);
+  seat.position.y = 0.45;
+  g.add(seat);
+  const backGeo = new THREE.BoxGeometry(0.5, 0.5, 0.05);
+  const back = new THREE.Mesh(backGeo, mat);
+  back.position.set(0, 0.7, -0.23);
+  g.add(back);
+  g.position.set(x, 0, z);
+  g.rotation.y = angle;
+  scene.add(g);
+}
+
+for (let i = 0; i < 4; i++) {
+  const angle = (i / 4) * Math.PI * 2;
+  makeChair(Math.sin(angle) * 1.5, Math.cos(angle) * 1.2, -angle);
+}
+
+// Plants
+function makePlant(x, z) {
+  const potGeo = new THREE.CylinderGeometry(0.2, 0.15, 0.35, 8);
+  const potMat = new THREE.MeshStandardMaterial({ color: 0x8b4513 });
+  const pot = new THREE.Mesh(potGeo, potMat);
+  pot.position.set(x, 0.175, z);
+  scene.add(pot);
+  
+  const leafGeo = new THREE.SphereGeometry(0.4, 8, 6);
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x1a5c1a, roughness: 1 });
+  const leaves = new THREE.Mesh(leafGeo, leafMat);
+  leaves.position.set(x, 0.75, z);
+  leaves.scale.y = 1.4;
+  scene.add(leaves);
+}
+
+makePlant(-12, -12);
+makePlant(12, -12);
+makePlant(-12, 12);
+makePlant(12, 12);
+
+// Shelves on left wall
+for (let sy of [1, 2, 3]) {
+  const shelfGeo = new THREE.BoxGeometry(0.05, 0.03, 2);
+  const shelfMat = new THREE.MeshStandardMaterial({ color: 0x2a2a3e, metalness: 0.5 });
+  const shelf = new THREE.Mesh(shelfGeo, shelfMat);
+  shelf.position.set(-13.9, sy, 0);
+  scene.add(shelf);
+}
+
+// Whiteboard
+const wbGeo = new THREE.PlaneGeometry(4, 2.5);
+const wbMat = new THREE.MeshStandardMaterial({ color: 0xf5f5ea });
+const wb = new THREE.Mesh(wbGeo, wbMat);
+wb.position.set(0, 2.2, -13.7);
+scene.add(wb);
+const wbText = makeTextPlane('CONVERSION = MONEY', 0x1a2a00, 4, 0.8);
+wbText.position.set(0, 2.6, -13.65);
+scene.add(wbText);
+
+// ========================================
+// NPC CREATION
+// ========================================
+const npcMeshes = [];
+
+function createHumanoid(npc) {
+  const g = new THREE.Group();
+  const skin = npc.skinColor;
+  const shirt = npc.shirtColor;
+  const pants = 0x1a1a2e;
+
+  const skinMat = new THREE.MeshStandardMaterial({ color: skin, roughness: 0.8 });
+  const shirtMat = new THREE.MeshStandardMaterial({ color: shirt, roughness: 0.9 });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: pants, roughness: 0.9 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: npc.color, emissive: new THREE.Color(npc.color), emissiveIntensity: 0.4, roughness: 0.5 });
+
+  // Body
+  const bodyGeo = new THREE.BoxGeometry(0.5, 0.7, 0.28);
+  const body = new THREE.Mesh(bodyGeo, shirtMat);
+  body.position.y = 1.05;
+  body.castShadow = true;
+  g.add(body);
+
+  // Accent stripe on shirt
+  const stripeGeo = new THREE.BoxGeometry(0.52, 0.05, 0.29);
+  const stripe = new THREE.Mesh(stripeGeo, accentMat);
+  stripe.position.y = 1.2;
+  g.add(stripe);
+
+  // Legs
+  for (let lx of [-0.13, 0.13]) {
+    const legGeo = new THREE.BoxGeometry(0.22, 0.6, 0.22);
+    const leg = new THREE.Mesh(legGeo, pantsMat);
+    leg.position.set(lx, 0.45, 0);
+    leg.castShadow = true;
+    g.add(leg);
+  }
+
+  // Shoes
+  for (let lx of [-0.13, 0.13]) {
+    const shoeGeo = new THREE.BoxGeometry(0.22, 0.12, 0.3);
+    const shoeMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.8 });
+    const shoe = new THREE.Mesh(shoeGeo, shoeMat);
+    shoe.position.set(lx, 0.09, 0.04);
+    g.add(shoe);
+  }
+
+  // Arms
+  for (let ax of [-0.35, 0.35]) {
+    const armGeo = new THREE.BoxGeometry(0.18, 0.55, 0.18);
+    const arm = new THREE.Mesh(armGeo, shirtMat);
+    arm.position.set(ax, 1.0, 0);
+    arm.castShadow = true;
+    g.add(arm);
+
+    // Hand
+    const handGeo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
+    const hand = new THREE.Mesh(handGeo, skinMat);
+    hand.position.set(ax, 0.72, 0);
+    g.add(hand);
+  }
+
+  // Neck
+  const neckGeo = new THREE.CylinderGeometry(0.09, 0.1, 0.15, 8);
+  const neck = new THREE.Mesh(neckGeo, skinMat);
+  neck.position.y = 1.47;
+  g.add(neck);
+
+  // Head
+  const headGeo = new THREE.BoxGeometry(0.38, 0.38, 0.35);
+  const head = new THREE.Mesh(headGeo, skinMat);
+  head.position.y = 1.73;
+  head.castShadow = true;
+  g.add(head);
+
+  // Eyes
+  for (let ex of [-0.09, 0.09]) {
+    const eyeGeo = new THREE.BoxGeometry(0.06, 0.06, 0.04);
+    const eyeMat = new THREE.MeshStandardMaterial({ color: npc.color, emissive: new THREE.Color(npc.color), emissiveIntensity: 0.8 });
+    const eye = new THREE.Mesh(eyeGeo, eyeMat);
+    eye.position.set(ex, 1.75, 0.17);
+    g.add(eye);
+  }
+
+  // Mouth (smile)
+  const mouthGeo = new THREE.BoxGeometry(0.14, 0.03, 0.04);
+  const mouthMat = new THREE.MeshStandardMaterial({ color: 0x4a1a1a });
+  const mouth = new THREE.Mesh(mouthGeo, mouthMat);
+  mouth.position.set(0, 1.64, 0.17);
+  g.add(mouth);
+
+  // Hair
+  const hairGeo = new THREE.BoxGeometry(0.40, 0.12, 0.37);
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0x2a1a0a, roughness: 1 });
+  const hair = new THREE.Mesh(hairGeo, hairMat);
+  hair.position.y = 1.97;
+  g.add(hair);
+
+  // Name tag floating above head
+  const nameCanvas = document.createElement('canvas');
+  nameCanvas.width = 384;
+  nameCanvas.height = 96;
+  const nameCtx = nameCanvas.getContext('2d');
+  nameCtx.clearRect(0, 0, 384, 96);
+  nameCtx.fillStyle = '#' + npc.color.toString(16).padStart(6, '0');
+  nameCtx.font = 'bold 28px monospace';
+  nameCtx.textAlign = 'center';
+  nameCtx.fillText(npc.name, 192, 36);
+  nameCtx.font = '18px monospace';
+  nameCtx.fillStyle = '#888';
+  nameCtx.fillText(npc.role, 192, 64);
+  const nameTexture = new THREE.CanvasTexture(nameCanvas);
+  const nameGeo = new THREE.PlaneGeometry(2, 0.5);
+  const nameMesh = new THREE.Mesh(nameGeo, new THREE.MeshBasicMaterial({ map: nameTexture, transparent: true }));
+  nameMesh.position.y = 2.5;
+  g.add(nameMesh);
+
+  // Aura / glow ring at feet
+  const auraGeo = new THREE.RingGeometry(0.5, 0.7, 32);
+  const auraMat = new THREE.MeshBasicMaterial({ color: npc.color, transparent: true, opacity: 0.25, side: THREE.DoubleSide });
+  const aura = new THREE.Mesh(auraGeo, auraMat);
+  aura.rotation.x = -Math.PI / 2;
+  aura.position.y = 0.01;
+  g.add(aura);
+
+  g.position.set(npc.position.x, 0, npc.position.z);
+  // Face toward center
+  g.lookAt(0, 0, 0);
+  scene.add(g);
+
+  return { mesh: g, npc, aura };
+}
+
+NPCS.forEach(npc => {
+  npcMeshes.push(createHumanoid(npc));
+});
+
+// ========================================
+// PLAYER CONTROLLER
+// ========================================
+const keys = {};
+let yaw = 0;
+const playerPos = new THREE.Vector3(0, 1.7, 8);
+
+document.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'KeyE') tryInteract();
+  if (e.code === 'Escape') closeChatUI();
+});
+document.addEventListener('keyup', e => { keys[e.code] = false; });
+
+const SPEED = 5;
+const TURN_SPEED = 1.8;
+const clock = new THREE.Clock();
+const ROOM_BOUND = 12;
+
+function updatePlayer(dt) {
+  if (chatOpen) return;
+
+  if (keys['ArrowLeft']) yaw += TURN_SPEED * dt;
+  if (keys['ArrowRight']) yaw -= TURN_SPEED * dt;
+
+  const dir = new THREE.Vector3();
+  if (keys['KeyW'] || keys['ArrowUp']) dir.z -= 1;
+  if (keys['KeyS'] || keys['ArrowDown']) dir.z += 1;
+  if (keys['KeyA']) dir.x -= 1;
+  if (keys['KeyD']) dir.x += 1;
+
+  dir.normalize();
+  dir.applyEuler(new THREE.Euler(0, yaw, 0));
+  dir.multiplyScalar(SPEED * dt);
+
+  const next = playerPos.clone().add(dir);
+  next.x = Math.max(-ROOM_BOUND, Math.min(ROOM_BOUND, next.x));
+  next.z = Math.max(-ROOM_BOUND, Math.min(ROOM_BOUND, next.z));
+
+  // Collide with desks (simple AABB)
+  const deskPositions = [[-5,-3],[5,-3],[-5,7],[5,7]];
+  let blocked = false;
+  for (const [dx, dz] of deskPositions) {
+    if (Math.abs(next.x - dx) < 1.5 && Math.abs(next.z - dz) < 0.9) {
+      blocked = true; break;
+    }
+  }
+  // Collide with NPCs
+  for (const { npc } of npcMeshes) {
+    if (Math.abs(next.x - npc.position.x) < 0.8 && Math.abs(next.z - npc.position.z) < 0.8) {
+      blocked = true; break;
+    }
+  }
+
+  if (!blocked) playerPos.copy(next);
+
+  camera.position.copy(playerPos);
+  camera.rotation.y = yaw;
+}
+
+// ========================================
+// PROXIMITY DETECTION
+// ========================================
+let nearNPC = null;
+const INTERACT_DIST = 3.0;
+
+function checkProximity() {
+  let closest = null;
+  let closestDist = INTERACT_DIST;
+
+  for (const item of npcMeshes) {
+    const dx = playerPos.x - item.npc.position.x;
+    const dz = playerPos.z - item.npc.position.z;
+    const dist = Math.sqrt(dx * dx + dz * dz);
+    if (dist < closestDist) {
+      closestDist = dist;
+      closest = item;
+    }
+  }
+
+  nearNPC = closest;
+  const indicator = document.getElementById('proximity-indicator');
+  if (closest) {
+    document.getElementById('near-npc-name').textContent = closest.npc.name.toUpperCase();
+    indicator.style.display = 'block';
+  } else {
+    indicator.style.display = 'none';
+  }
+}
+
+// ========================================
+// MINIMAP
+// ========================================
+const minimapCanvas = document.getElementById('minimap-canvas');
+const mmCtx = minimapCanvas.getContext('2d');
+
+function drawMinimap() {
+  mmCtx.fillStyle = '#0a0a14';
+  mmCtx.fillRect(0, 0, 120, 120);
+
+  const scale = 120 / 28;
+  const ox = 60, oy = 60;
+
+  // Draw NPC dots
+  for (const { npc } of npcMeshes) {
+    const mx = ox + npc.position.x * scale;
+    const my = oy + npc.position.z * scale;
+    mmCtx.beginPath();
+    mmCtx.arc(mx, my, 4, 0, Math.PI * 2);
+    mmCtx.fillStyle = '#' + npc.color.toString(16).padStart(6, '0');
+    mmCtx.fill();
+  }
+
+  // Player
+  const px = ox + playerPos.x * scale;
+  const py = oy + playerPos.z * scale;
+  mmCtx.beginPath();
+  mmCtx.arc(px, py, 5, 0, Math.PI * 2);
+  mmCtx.fillStyle = '#ffffff';
+  mmCtx.fill();
+
+  // Direction indicator
+  const dx = Math.sin(-yaw) * 8;
+  const dz = Math.cos(-yaw) * 8;
+  mmCtx.beginPath();
+  mmCtx.moveTo(px, py);
+  mmCtx.lineTo(px + dx, py + dz);
+  mmCtx.strokeStyle = '#ffffff';
+  mmCtx.lineWidth = 1.5;
+  mmCtx.stroke();
+
+  // Room border
+  mmCtx.strokeStyle = '#e8ff3a33';
+  mmCtx.lineWidth = 1;
+  mmCtx.strokeRect(ox - 12 * scale, oy - 12 * scale, 24 * scale, 24 * scale);
+}
+
+// ========================================
+// CHAT UI & CLAUDE API
+// ========================================
+let chatOpen = false;
+let currentNPC = null;
+const conversationHistories = {};
+
+NPCS.forEach(npc => {
+  conversationHistories[npc.id] = [];
+});
+
+function tryInteract() {
+  if (chatOpen) return;
+  if (!nearNPC) return;
+  openChatUI(nearNPC.npc);
+}
+
+function openChatUI(npc) {
+  chatOpen = true;
+  currentNPC = npc;
+
+  document.getElementById('chat-overlay').classList.add('active');
+  document.getElementById('chat-npc-name').textContent = npc.name;
+  document.getElementById('chat-npc-role').textContent = npc.role;
+  document.getElementById('chat-avatar').textContent = npc.emoji;
+  document.getElementById('chat-avatar').style.background = npc.accent + '22';
+  document.getElementById('chat-avatar').style.border = `1px solid ${npc.accent}`;
+
+  const msgs = document.getElementById('chat-messages');
+
+  // Show greeting if first time
+  if (conversationHistories[npc.id].length === 0) {
+    msgs.innerHTML = '';
+    addMessage(npc.id, 'npc', npc.greeting, npc);
+    conversationHistories[npc.id].push({ role: 'assistant', content: npc.greeting });
+  } else {
+    // Restore messages
+    msgs.innerHTML = '';
+    conversationHistories[npc.id].forEach(msg => {
+      addMessage(npc.id, msg.role === 'assistant' ? 'npc' : 'user', msg.content, npc);
+    });
+  }
+
+  document.getElementById('chat-input').focus();
+}
+
+function closeChatUI() {
+  chatOpen = false;
+  currentNPC = null;
+  document.getElementById('chat-overlay').classList.remove('active');
+}
+
+function addMessage(npcId, type, text, npc) {
+  const msgs = document.getElementById('chat-messages');
+  const msgDiv = document.createElement('div');
+  msgDiv.className = `message ${type === 'npc' ? 'npc' : 'user'}`;
+
+  const label = type === 'npc' ? (npc ? npc.name : 'NPC') : 'YOU';
+  const color = type === 'npc' ? (npc ? npc.accent : '#e8ff3a') : '#e8ff3a';
+
+  msgDiv.innerHTML = `
+    <div>
+      <div class="msg-label" style="color:${color}">${label}</div>
+      <div class="msg-bubble">${escapeHtml(text)}</div>
+    </div>
+  `;
+  msgs.appendChild(msgDiv);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function escapeHtml(text) {
+  return text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');
+}
+
+async function sendMessage() {
+  const input = document.getElementById('chat-input');
+  const userText = input.value.trim();
+  if (!userText || !currentNPC) return;
+
+  const npc = currentNPC;
+  input.value = '';
+  document.getElementById('send-btn').disabled = true;
+
+  addMessage(npc.id, 'user', userText, npc);
+  conversationHistories[npc.id].push({ role: 'user', content: userText });
+
+  // Show typing
+  const typingEl = document.getElementById('typing-indicator');
+  typingEl.classList.add('active');
+  document.getElementById('chat-messages').scrollTop = 99999;
+
+  try {
+    const messages = conversationHistories[npc.id].map(m => ({
+      role: m.role,
+      content: m.content
+    }));
+
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        system: npc.personality,
+        messages: messages
+      })
+    });
+
+    const data = await response.json();
+    const reply = data.content?.[0]?.text || "Sorry, something went wrong. My brain is loading at 56k right now.";
+
+    typingEl.classList.remove('active');
+    addMessage(npc.id, 'npc', reply, npc);
+    conversationHistories[npc.id].push({ role: 'assistant', content: reply });
+
+  } catch (err) {
+    typingEl.classList.remove('active');
+    const fallback = `*connection issues* Technical difficulties! Our Kyiv datacenter is having... let's call it "creative downtime." Try again in a sec.`;
+    addMessage(npc.id, 'npc', fallback, npc);
+    conversationHistories[npc.id].push({ role: 'assistant', content: fallback });
+  }
+
+  document.getElementById('send-btn').disabled = false;
+  document.getElementById('chat-input').focus();
+}
+
+document.getElementById('send-btn').addEventListener('click', sendMessage);
+document.getElementById('chat-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') sendMessage();
+});
+document.getElementById('close-chat').addEventListener('click', closeChatUI);
+
+// ========================================
+// ANIMATION LOOP
+// ========================================
+let frameCount = 0;
+let lastFPSTime = performance.now();
+let fps = 60;
+
+function animate() {
+  requestAnimationFrame(animate);
+
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime || 0;
+
+  // Update player
+  updatePlayer(dt);
+
+  // Animate NPCs
+  npcMeshes.forEach(({ mesh, npc, aura }, i) => {
+    // Bob up and down slightly
+    mesh.position.y = Math.sin(t * 1.5 + i * 1.3) * 0.04;
+    // Aura pulse
+    if (aura) {
+      aura.material.opacity = 0.1 + 0.15 * Math.sin(t * 2 + i);
+      const s = 1 + 0.08 * Math.sin(t * 2 + i);
+      aura.scale.set(s, s, s);
+    }
+    // Always face camera
+    const dx = playerPos.x - npc.position.x;
+    const dz = playerPos.z - npc.position.z;
+    mesh.rotation.y = Math.atan2(dx, dz);
+  });
+
+  // Animate floating name tags
+  npcMeshes.forEach(({ mesh }, i) => {
+    const nameTag = mesh.children.find(c => c.geometry?.type === 'PlaneGeometry' && c.position.y > 2);
+    if (nameTag) {
+      nameTag.position.y = 2.5 + Math.sin(t * 1.5 + i) * 0.08;
+      nameTag.rotation.y = -mesh.rotation.y;
+    }
+  });
+
+  checkProximity();
+  drawMinimap();
+
+  // FPS counter
+  frameCount++;
+  const now = performance.now();
+  if (now - lastFPSTime > 1000) {
+    fps = Math.round(frameCount * 1000 / (now - lastFPSTime));
+    document.getElementById('fps-value').textContent = fps;
+    frameCount = 0;
+    lastFPSTime = now;
+  }
+
+  renderer.render(scene, camera);
+}
+
+// ========================================
+// CROSSHAIR
+// ========================================
+const crosshair = document.createElement('div');
+crosshair.style.cssText = `
+  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: 16px; height: 16px; z-index: 12; pointer-events: none;
+`;
+crosshair.innerHTML = `
+  <svg width="16" height="16" viewBox="0 0 16 16">
+    <line x1="8" y1="0" x2="8" y2="16" stroke="#e8ff3a" stroke-width="1" opacity="0.6"/>
+    <line x1="0" y1="8" x2="16" y2="8" stroke="#e8ff3a" stroke-width="1" opacity="0.6"/>
+    <circle cx="8" cy="8" r="2" fill="none" stroke="#e8ff3a" stroke-width="1" opacity="0.8"/>
+  </svg>
+`;
+document.body.appendChild(crosshair);
+
+// ========================================
+// INTRO SPLASH
+// ========================================
+const splash = document.createElement('div');
+splash.style.cssText = `
+  position: fixed; inset: 0; background: #0a0a0f; z-index: 200;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-family: 'Unbounded', sans-serif; transition: opacity 0.8s;
+`;
+splash.innerHTML = `
+  <div style="color:#e8ff3a;font-size:48px;font-weight:900;letter-spacing:6px;text-shadow:0 0 40px #e8ff3a66;margin-bottom:12px">LANDING.UA</div>
+  <div style="color:#3a4a0a;font-size:12px;letter-spacing:8px;margin-bottom:48px">OFFICE SIMULATOR // v1.0</div>
+  <div style="color:#5a6a2a;font-size:11px;letter-spacing:3px;margin-bottom:8px">POWERED BY CLAUDE AI</div>
+  <div style="color:#2a3a0a;font-size:10px;letter-spacing:2px;margin-bottom:60px">KYIV × SILICON VALLEY</div>
+  <div style="color:#e8ff3a;font-size:14px;letter-spacing:4px;cursor:pointer;border:1px solid #e8ff3a;padding:14px 32px;animation:blink 1.5s infinite" onclick="this.parentElement.style.opacity='0';setTimeout(()=>this.parentElement.remove(),800)">[ CLICK TO ENTER ]</div>
+  <div style="margin-top:40px;color:#2a3a0a;font-size:10px;letter-spacing:2px">WASD TO MOVE · ARROW KEYS TO LOOK · E TO INTERACT</div>
+  <style>@keyframes blink{0%,100%{opacity:1}50%{opacity:0.3}}</style>
+`;
+document.body.appendChild(splash);
+
+// ========================================
+// START
+// ========================================
+animate();
+</script>
+</body>
+</html>
